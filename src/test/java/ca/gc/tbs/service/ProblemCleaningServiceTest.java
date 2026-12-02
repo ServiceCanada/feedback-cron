@@ -389,6 +389,7 @@ class ProblemCleaningServiceTest {
       "crown-indigenous-relations-northern-affairs",
       "relations-couronne-autochtones-affaires-nord"
     },
+    {"CNSC", "nuclear-safety-commission", "commission-surete-nucleaire"},
     {"CRA", "revenue-agency", "agence-revenu"},
     {"CSC", "correctional-service", "service-correctionnel"},
     {"CSE", "communications-security", "securite-telecommunications"},

@@ -39,6 +39,8 @@ public class ProblemCleaningService {
           Map.entry("agence-inspection-aliments", "CFIA"),
           Map.entry("crown-indigenous-relations-northern-affairs", "CIRNAC"),
           Map.entry("relations-couronne-autochtones-affaires-nord", "CIRNAC"),
+          Map.entry("nuclear-safety-commission", "CNSC"),
+          Map.entry("commission-surete-nucleaire", "CNSC"),
           Map.entry("revenue-agency", "CRA"),
           Map.entry("agence-revenu", "CRA"),
           Map.entry("correctional-service", "CSC"),
