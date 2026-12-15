@@ -9,8 +9,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Declares the viewer's name-cleaning classes as beans, since they are not components. The job
- * fails at startup when GLINER_MODEL_PATH is unset or the GLiNER model does not load.
+ * Declares the viewer's name-cleaning classes as beans, since they are not components. The cleanup
+ * word lists load with this bean. The job fails at startup when GLINER_MODEL_PATH is unset or the
+ * GLiNER model does not load.
  */
 @Configuration
 public class NameCleaningConfig {
@@ -18,6 +19,11 @@ public class NameCleaningConfig {
   @Bean
   GlinerNameFinder glinerNameFinder(@Value("${GLINER_MODEL_PATH:}") String modelPath) {
     return new GlinerNameFinder(modelPath);
+  }
+
+  @Bean
+  CleanupWords cleanupWords() {
+    return new CleanupWords();
   }
 
   @Bean

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import ca.gc.tbs.service.BadWords;
-import ca.gc.tbs.service.CleanupWords;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -15,8 +14,7 @@ class NameCleaningConfigTest {
   private final ApplicationContextRunner runner =
       new ApplicationContextRunner()
           .withUserConfiguration(NameCleaningConfig.class)
-          .withBean(BadWords.class, () -> mock(BadWords.class))
-          .withBean(CleanupWords.class, () -> mock(CleanupWords.class));
+          .withBean(BadWords.class, () -> mock(BadWords.class));
 
   @Test
   void failsStartupWhenTheModelPathIsUnset() {
