@@ -21,6 +21,7 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.context.event.ApplicationEnvironmentPreparedEvent;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 import org.springframework.data.mongodb.datatables.DataTablesRepositoryFactoryBean;
 import org.springframework.data.mongodb.repository.config.EnableMongoRepositories;
@@ -46,6 +47,7 @@ import org.springframework.data.mongodb.repository.config.EnableMongoRepositorie
 @EnableMongoRepositories(
     basePackages = "ca.gc.tbs.repository",
     repositoryFactoryBeanClass = DataTablesRepositoryFactoryBean.class)
+@Import(NameCleaningConfig.class)
 public class Main implements CommandLineRunner {
   private static final Logger logger = LoggerFactory.getLogger(Main.class);
 
