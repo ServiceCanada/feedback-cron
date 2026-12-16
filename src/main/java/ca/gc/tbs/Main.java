@@ -1,11 +1,11 @@
 package ca.gc.tbs;
 
-import ca.gc.tbs.service.AirtableSyncService;
-import ca.gc.tbs.service.ProblemCleaningService;
-import ca.gc.tbs.service.SpreadsheetService;
-import ca.gc.tbs.service.TopTaskCleaningService;
 import java.net.URI;
+import java.time.Instant;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +24,13 @@ import org.springframework.context.annotation.FilterType;
 import org.springframework.core.env.Environment;
 import org.springframework.data.mongodb.datatables.DataTablesRepositoryFactoryBean;
 import org.springframework.data.mongodb.repository.config.EnableMongoRepositories;
+
+import ca.gc.tbs.service.AirtableSyncService;
+import ca.gc.tbs.service.ProblemCleaningService;
+import ca.gc.tbs.service.SpreadsheetService;
+import ca.gc.tbs.service.TopTaskCleaningService;
+import uk.gov.service.notify.NotificationClient;
+import uk.gov.service.notify.NotificationClientException;
 
 /**
  * Main entry point for the feedback processing cron job. Orchestrates data cleaning and Airtable
@@ -74,6 +81,11 @@ public class Main implements CommandLineRunner {
   }
 
   public static void main(String[] args) {
+    if ("true".equalsIgnoreCase(System.getenv("NOTIFY_TEST_MODE"))) {
+      sendTestNotification();
+      return;
+    }
+
     // Force JDK's built-in XML parser over standalone Xerces, which doesn't support
     // the accessExternalDTD security property that OpenNLP sets on DocumentBuilderFactory.
     System.setProperty(
@@ -93,6 +105,17 @@ public class Main implements CommandLineRunner {
 
   @Override
   public void run(String... args) throws Exception {
+    try {
+      runJob();
+    } catch (Exception failure) {
+      String runId = UUID.randomUUID().toString();
+      logger.error("Feedback cron failed (runId={})", runId, failure);
+      sendFailureNotification(failure, runId);
+      throw failure;
+    }
+  }
+
+  private void runJob() throws Exception {
     if (integrationsEnabled) {
       airtableSyncService.initialize();
     } else {
@@ -142,5 +165,80 @@ public class Main implements CommandLineRunner {
               + ", not "
               + host);
     }
+  }
+
+  private static void sendFailureNotification(Throwable failure, String runId) {
+    String apiKey = System.getenv("NOTIFY_API_KEY");
+    String recipient = System.getenv("NOTIFY_FAILURE_EMAIL");
+    String templateId = System.getenv("NOTIFY_FAILURE_TEMPLATE_ID");
+    if (isBlank(apiKey) || isBlank(recipient) || isBlank(templateId)) {
+      logger.error(
+          "GC Notify failure alert not sent: set NOTIFY_API_KEY, "
+              + "NOTIFY_FAILURE_EMAIL, and NOTIFY_FAILURE_TEMPLATE_ID");
+      return;
+    }
+
+    Map<String, Object> personalisation =
+        notificationPersonalisation(failure.getClass().getSimpleName(), runId);
+
+    try {
+      sendNotification(apiKey, recipient, templateId, personalisation, runId);
+      logger.info("GC Notify failure alert sent (runId={})", runId);
+    } catch (NotificationClientException | RuntimeException notificationFailure) {
+      logger.error("Could not send GC Notify failure alert (runId={})", runId, notificationFailure);
+    }
+  }
+
+  private static void sendTestNotification() {
+    String apiKey = System.getenv("NOTIFY_API_KEY");
+    String recipient = System.getenv("NOTIFY_FAILURE_EMAIL");
+    String templateId = System.getenv("NOTIFY_FAILURE_TEMPLATE_ID");
+    if (isBlank(apiKey) || isBlank(recipient) || isBlank(templateId)) {
+      throw new IllegalStateException(
+          "Notify test requires NOTIFY_API_KEY, "
+              + "NOTIFY_FAILURE_EMAIL, and NOTIFY_FAILURE_TEMPLATE_ID");
+    }
+
+    String runId = "notify-test-" + UUID.randomUUID();
+    try {
+      sendNotification(
+          apiKey,
+          recipient,
+          templateId,
+          notificationPersonalisation("GC Notify test (no cron processing)", runId),
+          runId);
+      logger.info("GC Notify test email sent (runId={})", runId);
+    } catch (NotificationClientException | RuntimeException notificationFailure) {
+      logger.error("GC Notify test email failed (runId={})", runId, notificationFailure);
+      throw new IllegalStateException("GC Notify test email failed", notificationFailure);
+    }
+  }
+
+  private static void sendNotification(
+      String apiKey,
+      String recipient,
+      String templateId,
+      Map<String, Object> personalisation,
+      String runId)
+      throws NotificationClientException {
+    new NotificationClient(apiKey).sendEmail(templateId, recipient, personalisation, runId);
+  }
+
+  private static Map<String, Object> notificationPersonalisation(String failureType, String runId) {
+    return Map.of(
+        "job_name",
+        "feedback-cj",
+        "failure_time",
+        Instant.now().toString(),
+        "failure_type",
+        failureType,
+        "run_id",
+        runId,
+        "logs_location",
+        "Kubernetes Job/Pod logs");
+  }
+
+  private static boolean isBlank(String value) {
+    return value == null || value.isBlank();
   }
 }

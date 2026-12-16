@@ -18,8 +18,8 @@ the database and the other reuses it, so comments the job processes show up in t
 when you refresh its feedback page.
 
 The first run downloads Maven dependencies and can take a few minutes. Locally the job never calls
-Airtable or Google Sheets, and it refuses to start if the database isn't local, so nothing you do
-touches production.
+Airtable or Google Sheets, and it refuses to start if the database isn't local. If GC Notify
+environment variables are set, a failed run can still email the configured recipient.
 
 ### Making changes
 
@@ -97,3 +97,15 @@ The job uses feedback-viewer's domain classes (`Problem`, `TopTaskSurvey`, their
   ```
   mvn -f ../feedback-viewer/pom.xml -DskipTests install
   ```
+
+## Failure alerts with GC Notify
+
+When `Main.run()` fails with an exception during job execution, it sends an email through GC Notify and rethrows the exception so Kubernetes still records the Job as failed. Failures before `Main.run()` starts (for example, Spring context or bean initialization errors) do not trigger this alert. The email includes the job name, failure time and exception type, plus a run ID to correlate with the pod logs. It does not include exception messages, which can contain sensitive data.
+
+The GC Notify email template must be configured with these personalisation fields: `job_name`, `failure_time`, `failure_type`, `run_id`, and `logs_location`. Set `NOTIFY_API_KEY`, `NOTIFY_FAILURE_EMAIL`, and `NOTIFY_FAILURE_TEMPLATE_ID` in the runtime environment. Use a real GC Notify service API key and template UUID; do not commit credentials.
+
+For the Kubernetes CronJob, create a `feedback-cj-notify` Secret in the `pagesuccess` namespace with keys `api-key`, `recipient-email`, and `template-id`. A placeholder manifest is provided at `kubernetes/feedback-cj-notify-secret.example.yml`; copy it to the ignored `kubernetes/feedback-cj-notify-secret.yml`, replace every placeholder with the real values, then apply it with `kubectl apply -f kubernetes/feedback-cj-notify-secret.yml`. The CronJob reads these keys as environment variables. Keep the real Secret file out of source control. For a local run, export the same three environment variables in the shell before running the job.
+
+This alert covers failures after the Java process starts. It cannot send an email for Kubernetes failures that prevent the container from starting, such as image-pull or scheduling failures.
+
+To test GC Notify without running the cron workflow, build and publish an image containing the `NOTIFY_TEST_MODE` support, replace the image tag in `kubernetes/feedback-cj-notify-test-job.example.yml` with that immutable tag, and apply it only after confirming the Kubernetes context and namespace. The test mode sends one email with `failure_type` set to `GC Notify test (no cron processing)` and exits before Spring starts, so it does not connect to MongoDB or run cron services. It still sends a real email to `NOTIFY_FAILURE_EMAIL`. Check the Job status and logs with `kubectl get job feedback-cj-notify-test -n pagesuccess` and `kubectl logs job/feedback-cj-notify-test -n pagesuccess`. Delete the Job after the test if it has not expired: `kubectl delete job feedback-cj-notify-test -n pagesuccess`.
