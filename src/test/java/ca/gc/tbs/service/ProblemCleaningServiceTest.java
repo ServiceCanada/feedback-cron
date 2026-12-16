@@ -1,6 +1,7 @@
 package ca.gc.tbs.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -71,11 +72,39 @@ class ProblemCleaningServiceTest {
   @Test
   void failedCleaningDoesNotLogTheComment() {
     when(contentService.cleanContent(anyString())).thenThrow(new IllegalStateException("boom"));
-    givenUncleaned(problem("1"));
+    Problem problem = problem("1");
+    givenUncleaned(problem);
 
-    service.cleanProblems();
+    assertThatThrownBy(service::cleanProblems)
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage("1 of 1 problems could not be cleaned");
 
+    assertThat(problem.getPersonalInfoProcessed()).isNull();
+    verify(problemRepository, never()).save(any());
     assertThat(logs.list).anyMatch(e -> e.getFormattedMessage().contains("1"));
+    assertNoCommentTextLogged();
+  }
+
+  @Test
+  void oneFailedRecordDoesNotStopTheRest() {
+    Problem cleaned = problem("1");
+    Problem failed = problem("2");
+    failed.setProblemDetails("A different comment");
+    when(contentService.cleanContent(RAW)).thenReturn(CLEANED);
+    when(contentService.cleanContent("A different comment"))
+        .thenThrow(new IllegalStateException("boom"));
+    givenUncleaned(cleaned, failed);
+
+    assertThatThrownBy(service::cleanProblems)
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage("1 of 2 problems could not be cleaned");
+
+    assertThat(cleaned.getPersonalInfoProcessed()).isEqualTo("true");
+    assertThat(cleaned.getProblemDetails()).isEqualTo(CLEANED);
+    assertThat(failed.getPersonalInfoProcessed()).isNull();
+    assertThat(failed.getProblemDetails()).isEqualTo("A different comment");
+    verify(problemRepository).save(cleaned);
+    verify(problemRepository, never()).save(failed);
     assertNoCommentTextLogged();
   }
 

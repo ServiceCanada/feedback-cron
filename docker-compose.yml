@@ -25,8 +25,12 @@ services:
       timeout: 5s
       retries: 10
 
+  # Same pinned model as the runtime image, via the Dockerfile dev stage.
   job:
-    image: maven:3.9.15-eclipse-temurin-21
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: dev
     working_dir: /app
     command: sh docker/dev.sh
     ports:

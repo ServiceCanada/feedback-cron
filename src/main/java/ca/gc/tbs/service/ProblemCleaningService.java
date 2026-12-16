@@ -149,12 +149,20 @@ public class ProblemCleaningService {
     List<Problem> problems = fetchUncleanedProblems();
     logger.info("Number of Problems to clean: {}", problems.size());
 
+    // One bad record must not hide the rest, but a run that leaves comments uncleaned
+    // has to fail so it is not treated as a success.
+    int failed = 0;
     for (Problem problem : problems) {
       try {
         processProblem(problem, seenComments);
       } catch (Exception e) {
+        failed++;
         logger.error("Could not process problem: {}", problem.getId(), e);
       }
+    }
+    if (failed > 0) {
+      throw new IllegalStateException(
+          failed + " of " + problems.size() + " problems could not be cleaned");
     }
     logger.info("Problem cleaning complete");
   }

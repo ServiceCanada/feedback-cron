@@ -122,6 +122,14 @@ public class AirtableSyncService {
   private List<Problem> fetchUnprocessedProblems() {
     List<Problem> problems = problemRepository.findByAirTableSync(null);
     problems.addAll(problemRepository.findByAirTableSync("false"));
+    // Leave uncleaned comments for the next run. That covers one that arrived after
+    // this run's cleaning and one whose name cleaning failed.
+    int before = problems.size();
+    problems.removeIf(problem -> !"true".equals(problem.getPersonalInfoProcessed()));
+    int waiting = before - problems.size();
+    if (waiting > 0) {
+      logger.info("{} problems are waiting for name cleaning and were not synced", waiting);
+    }
     return problems;
   }
 
