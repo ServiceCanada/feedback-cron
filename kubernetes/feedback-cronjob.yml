@@ -25,6 +25,21 @@ spec:
               env:
                 - name: SPRING_PROFILES_ACTIVE
                   value: prod
+                - name: NOTIFY_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: feedback-cj-notify
+                      key: api-key
+                - name: NOTIFY_FAILURE_EMAIL
+                  valueFrom:
+                    secretKeyRef:
+                      name: feedback-cj-notify
+                      key: recipient-email
+                - name: NOTIFY_FAILURE_TEMPLATE_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: feedback-cj-notify
+                      key: template-id
               envFrom:
                 - secretRef:
                     name: feedback-cj-secrets

@@ -49,6 +49,9 @@ db.problem.insertMany([
   { ...page, problemDetails: "<a href='https://spam.example'>cheap pills</a>" },
   // Deleted: submitted from the home page.
   { ...page, url: "https://www.canada.ca/", problemDetails: "Hello" },
+  // Fails the cron while MongoDB maps the unprocessed record (problemDetails must be a string).
+  // Main catches the failure and sends the configured GC Notify email.
+  { ...page, problemDetails: { malformed: true } },
 ]);
 
 const survey = {

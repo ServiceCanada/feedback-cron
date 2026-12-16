@@ -1,0 +1,39 @@
+# One-off notification test only. Use an image that includes NOTIFY_TEST_MODE support.
+# This exits before Spring starts and does not connect to MongoDB or run the cron job.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: feedback-cj-notify-test
+  namespace: pagesuccess
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: notify-test
+          image: tbsacr.azurecr.io/feedback-cj:REPLACE_WITH_TESTED_IMAGE_TAG
+          imagePullPolicy: Always
+          command:
+            - java
+            - -jar
+            - /app/app.jar
+          env:
+            - name: NOTIFY_TEST_MODE
+              value: "true"
+            - name: NOTIFY_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: feedback-cj-notify
+                  key: api-key
+            - name: NOTIFY_FAILURE_EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: feedback-cj-notify
+                  key: recipient-email
+            - name: NOTIFY_FAILURE_TEMPLATE_ID
+              valueFrom:
+                secretKeyRef:
+                  name: feedback-cj-notify
+                  key: template-id
