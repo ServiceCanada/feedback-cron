@@ -97,3 +97,44 @@ The job uses feedback-viewer's domain classes (`Problem`, `TopTaskSurvey`, their
   ```
   mvn -f ../feedback-viewer/pom.xml -DskipTests install
   ```
+
+## Failure alerts with GC Notify
+
+The in-cluster monitor in `kubernetes/feedback-cj-monitor.yml` watches `feedback-cj` externally without modifying the CronJob, its container image, or its execution behavior. It has read-only access to the CronJob, its Jobs, and its Pods, and stores its own outage state in the `feedback-cj-monitor-state` ConfigMap. The ConfigMap is created by the monitor manifest with no initial data; re-applying the manifest with standard `kubectl apply` preserves the monitor's state (avoid Server-Side Apply with `--force-conflicts` or `kubectl replace` on that ConfigMap).
+
+The GC Notify email template must be configured with these personalisation fields: `job_name`, `failure_time`, `failure_type`, `run_id`, and `logs_location`. The monitor uses one template and sets `failure_type` to identify causes such as `Kubernetes Pod failure: OOMKilled`, `Kubernetes Job failure: BackoffLimitExceeded`, `No successful execution in 35 minutes`, `CronJob missing`, `CronJob suspended`, or `CronJob recovered`. It calls GC Notify Canada directly at `https://api.notification.canada.ca` and sends the full API key in the `Authorization` header. Use a real GC Notify API key in the documented `ApiKey-v1 ...` format and template UUID; do not commit credentials.
+
+For Kubernetes, create a `feedback-cj-notify` Secret in the `pagesuccess` namespace with keys `api-key`, `recipient-email`, and `template-id`. A placeholder manifest is provided at `kubernetes/feedback-cj-notify-secret.example.yml`; copy it to the ignored `kubernetes/feedback-cj-notify-secret.yml`, replace every placeholder with real values, and apply it. Keep the real Secret file out of source control.
+
+Build and push the monitor image from this repository root:
+
+```sh
+docker build -f monitor/Dockerfile -t tbsacr.azurecr.io/feedback-cj-monitor:1.0.0 .
+docker push tbsacr.azurecr.io/feedback-cj-monitor:1.0.0
+```
+
+Apply the monitor after the `pagesuccess` namespace, `feedback-cj-acr-pull` image pull secret, and `feedback-cj-notify` Secret exist:
+
+```sh
+kubectl apply -f kubernetes/feedback-cj-monitor.yml
+kubectl rollout status deployment/feedback-cj-monitor -n pagesuccess
+kubectl logs deployment/feedback-cj-monitor -n pagesuccess
+```
+
+The monitor checks Kubernetes every 60 seconds and tracks one incident in its ConfigMap:
+
+- It alerts immediately when a Job reaches terminal failure, the CronJob is missing (HTTP 404), or the CronJob is suspended.
+- It alerts when `lastSuccessfulTime` is at least 35 minutes old. If the CronJob has never succeeded, its creation time starts that clock.
+- A continuing incident sends one failure email and no reminders. The first successful execution ends the incident and sends one recovery email.
+- Temporary GC Notify failures (transport errors, HTTP 408/425/429, or 5xx) are retried with exponential backoff from 60 seconds up to 30 minutes. Other failures are logged and retried every six hours, so fixing a Secret or template issue resumes delivery without editing monitor state.
+- If the CronJob recovers before its failure email is delivered, that queued email is replaced with one recovery email that includes the original failure reason. This avoids sending a stale failure alert after recovery.
+- State is saved before each send attempt so a monitor restart preserves the incident and retry schedule. If GC Notify accepts an email but its response is lost, a retry can still cause a duplicate; the stable reference helps identify that case.
+- `GET /healthz` reports whether the monitor has recently completed its Kubernetes poll.
+
+The monitor shares the cluster's availability: it cannot send while the cluster is unavailable.
+
+To send a one-off GC Notify test email using the deployed monitor image and Secret without touching the CronJob:
+
+```sh
+kubectl exec -n pagesuccess deployment/feedback-cj-monitor -- python /app/feedback_monitor.py --send-test
+```

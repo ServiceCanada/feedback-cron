@@ -48,12 +48,18 @@ jobs:
       - name: Build image
         run: docker build -f ./docker/Dockerfile . -t feedback-cj:${{ github.sha }}
 
-      # Validates the manifest main.yml deploys against the Kubernetes
-      # schemas offline. kubectl dry-run cannot be used here: it needs a
-      # cluster to fetch schemas from, and this workflow has no cluster access.
-      - name: Validate Kubernetes manifest
+      - name: Test monitor
+        run: python3 -m unittest discover -s monitor -v
+
+      - name: Build monitor image
+        run: docker build -f ./monitor/Dockerfile . -t feedback-cj-monitor:${{ github.sha }}
+
+      # Validates the manifests against the Kubernetes schemas offline.
+      # kubectl dry-run cannot be used here: it needs a cluster to fetch
+      # schemas from, and this workflow has no cluster access.
+      - name: Validate Kubernetes manifests
         run: |
           curl -sSLo kubeconform.tar.gz https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz
           echo "95f14e87aa28c09d5941f11bd024c1d02fdc0303ccaa23f61cef67bc92619d73  kubeconform.tar.gz" | sha256sum -c -
           tar xzf kubeconform.tar.gz kubeconform
-          ./kubeconform -strict -summary kubernetes/feedback-cronjob.yml
+          ./kubeconform -strict -summary kubernetes/feedback-cronjob.yml kubernetes/feedback-cj-monitor.yml kubernetes/feedback-cj-notify-secret.example.yml

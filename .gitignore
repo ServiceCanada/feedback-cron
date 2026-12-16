@@ -26,6 +26,8 @@ hs_err_pid*
 # Google Service Account Keys
 **/service-account.json
 **/service-account.p12
+# Local Kubernetes Secret manifest with real GC Notify credentials
+/kubernetes/feedback-cj-notify-secret.yml
 
 # Python bytecode
 __pycache__/
