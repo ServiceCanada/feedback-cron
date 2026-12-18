@@ -3,7 +3,9 @@ package ca.gc.tbs.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -33,7 +35,8 @@ class TopTaskCleaningServiceTest {
   void failedCleaningFailsTheJobAndLeavesTheRecordUncleaned() {
     TopTaskSurvey task = task("1");
     when(topTaskRepository.findByProcessed("false")).thenReturn(new ArrayList<>(List.of(task)));
-    when(contentService.cleanContent(anyString())).thenThrow(new IllegalStateException("boom"));
+    when(contentService.cleanContent(anyString(), any()))
+        .thenThrow(new IllegalStateException("boom"));
 
     IllegalStateException error =
         assertThrows(IllegalStateException.class, service::cleanTopTaskSurveys);
@@ -45,14 +48,26 @@ class TopTaskCleaningServiceTest {
   }
 
   @Test
+  void cleansWithTheSurveysLanguage() {
+    TopTaskSurvey french = task("1");
+    french.setLanguage("fr");
+    when(topTaskRepository.findByProcessed("false")).thenReturn(new ArrayList<>(List.of(french)));
+    when(contentService.cleanContent("Jane Doe", "fr")).thenReturn("[NOM]");
+
+    service.cleanTopTaskSurveys();
+
+    assertEquals("[NOM]", french.getTaskOther());
+  }
+
+  @Test
   void oneFailedRecordDoesNotStopTheRest() {
     TopTaskSurvey cleaned = task("1");
     TopTaskSurvey failed = task("2");
     failed.setTaskOther("A different comment");
     when(topTaskRepository.findByProcessed("false"))
         .thenReturn(new ArrayList<>(List.of(cleaned, failed)));
-    when(contentService.cleanContent("Jane Doe")).thenReturn("#### ###");
-    when(contentService.cleanContent("A different comment"))
+    when(contentService.cleanContent(eq("Jane Doe"), any())).thenReturn("[NAME]");
+    when(contentService.cleanContent(eq("A different comment"), any()))
         .thenThrow(new IllegalStateException("boom"));
 
     IllegalStateException error =
@@ -61,7 +76,7 @@ class TopTaskCleaningServiceTest {
     assertEquals("1 of 2 top task surveys could not be cleaned", error.getMessage());
     assertEquals("true", cleaned.getPersonalInfoProcessed());
     assertEquals("true", cleaned.getProcessed());
-    assertEquals("#### ###", cleaned.getTaskOther());
+    assertEquals("[NAME]", cleaned.getTaskOther());
     assertNull(failed.getPersonalInfoProcessed());
     assertEquals("false", failed.getProcessed());
     assertEquals("A different comment", failed.getTaskOther());

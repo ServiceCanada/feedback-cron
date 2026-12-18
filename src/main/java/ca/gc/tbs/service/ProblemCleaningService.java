@@ -185,7 +185,8 @@ public class ProblemCleaningService {
     String normalizedComment = problem.getProblemDetails().trim().toLowerCase();
     if (ValidationUtils.isDuplicateComment(normalizedComment, seenComments)) {
       logger.info("Deleting duplicate comment: {}", problem.getId());
-      problem.setProblemDetails(contentService.cleanContent(problem.getProblemDetails()));
+      problem.setProblemDetails(
+          contentService.cleanContent(problem.getProblemDetails(), problem.getLanguage()));
       spreadsheetService.logDuplicateComment(problem);
       problemRepository.delete(problem);
       return;
@@ -196,7 +197,8 @@ public class ProblemCleaningService {
     fillBlankInstitution(problem);
 
     // Clean personal info from valid, non-duplicate records
-    String details = contentService.cleanContent(problem.getProblemDetails());
+    String details =
+        contentService.cleanContent(problem.getProblemDetails(), problem.getLanguage());
     problem.setProblemDetails(details);
     problem.setPersonalInfoProcessed("true");
     problemRepository.save(problem);

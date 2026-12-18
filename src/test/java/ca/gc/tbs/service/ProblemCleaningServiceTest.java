@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -26,7 +27,7 @@ import org.slf4j.LoggerFactory;
 class ProblemCleaningServiceTest {
 
   private static final String RAW = "My name is John Smith, call me at 613-555-0199";
-  private static final String CLEANED = "My name is ##########, call me at ###-###-####";
+  private static final String CLEANED = "My name is [NAME], call me at [PHONE]";
 
   private ContentService contentService;
   private ProblemRepository problemRepository;
@@ -56,8 +57,21 @@ class ProblemCleaningServiceTest {
   }
 
   @Test
+  void cleansWithTheCommentsLanguage() {
+    Problem french = problem("1");
+    french.setLanguage("fr");
+    when(contentService.cleanContent(RAW, "fr")).thenReturn("Je suis [NOM]");
+    givenUncleaned(french);
+
+    service.cleanProblems();
+
+    verify(contentService).cleanContent(RAW, "fr");
+    assertThat(french.getProblemDetails()).isEqualTo("Je suis [NOM]");
+  }
+
+  @Test
   void duplicateIsCleanedBeforeGoingToTheSpreadsheet() {
-    when(contentService.cleanContent(RAW)).thenReturn(CLEANED);
+    when(contentService.cleanContent(eq(RAW), any())).thenReturn(CLEANED);
     givenUncleaned(problem("1"), problem("2"));
 
     service.cleanProblems();
@@ -71,7 +85,8 @@ class ProblemCleaningServiceTest {
 
   @Test
   void failedCleaningDoesNotLogTheComment() {
-    when(contentService.cleanContent(anyString())).thenThrow(new IllegalStateException("boom"));
+    when(contentService.cleanContent(anyString(), any()))
+        .thenThrow(new IllegalStateException("boom"));
     Problem problem = problem("1");
     givenUncleaned(problem);
 
@@ -90,8 +105,8 @@ class ProblemCleaningServiceTest {
     Problem cleaned = problem("1");
     Problem failed = problem("2");
     failed.setProblemDetails("A different comment");
-    when(contentService.cleanContent(RAW)).thenReturn(CLEANED);
-    when(contentService.cleanContent("A different comment"))
+    when(contentService.cleanContent(eq(RAW), any())).thenReturn(CLEANED);
+    when(contentService.cleanContent(eq("A different comment"), any()))
         .thenThrow(new IllegalStateException("boom"));
     givenUncleaned(cleaned, failed);
 
@@ -156,7 +171,7 @@ class ProblemCleaningServiceTest {
 
   @Test
   void knownDepartmentSlugBecomesItsAcronym() {
-    when(contentService.cleanContent(anyString()))
+    when(contentService.cleanContent(anyString(), any()))
         .thenAnswer(invocation -> invocation.getArgument(0));
     List<Problem> problems = new ArrayList<>();
     int id = 1;
@@ -190,7 +205,7 @@ class ProblemCleaningServiceTest {
 
   @Test
   void blankInstitutionOnDepartmentHostBecomesThatDepartment() {
-    when(contentService.cleanContent(anyString()))
+    when(contentService.cleanContent(anyString(), any()))
         .thenAnswer(invocation -> invocation.getArgument(0));
     String[][] pages = {
       {"https://ircc.canada.ca/english/helpcentre/index-featured-can.asp", "IRCC"},
@@ -228,7 +243,7 @@ class ProblemCleaningServiceTest {
 
   @Test
   void otherCanadaCaHostsStayBlank() {
-    when(contentService.cleanContent(anyString()))
+    when(contentService.cleanContent(anyString(), any()))
         .thenAnswer(invocation -> invocation.getArgument(0));
     String[] urls = {
       "https://tc.canada.ca/en/marine-transportation",
@@ -311,7 +326,7 @@ class ProblemCleaningServiceTest {
     home.setProblemDetails("The homepage has no department");
     String homeUrl = "https://www.canada.ca/EN/";
     home.setUrl(homeUrl);
-    when(contentService.cleanContent(anyString()))
+    when(contentService.cleanContent(anyString(), any()))
         .thenAnswer(invocation -> invocation.getArgument(0));
     givenUncleaned(services, home);
 
@@ -348,7 +363,7 @@ class ProblemCleaningServiceTest {
     Problem tribunal = problem("6");
     tribunal.setProblemDetails("The social security tribunal site has no department slug");
     tribunal.setUrl("https://sst-tss.gc.ca/en/your-appeal");
-    when(contentService.cleanContent(anyString()))
+    when(contentService.cleanContent(anyString(), any()))
         .thenAnswer(invocation -> invocation.getArgument(0));
     givenUncleaned(nullUrl, blankUrl, garbage, otherHost, noLanguage, tribunal);
 
@@ -385,7 +400,7 @@ class ProblemCleaningServiceTest {
 
   @Test
   void duplicateOnDepartmentPageIsStillDeleted() {
-    when(contentService.cleanContent(RAW)).thenReturn(CLEANED);
+    when(contentService.cleanContent(eq(RAW), any())).thenReturn(CLEANED);
     String url =
         "https://www.canada.ca/en/immigration-refugees-citizenship/services/visit-canada.html";
     Problem first = problem("1");
@@ -468,7 +483,7 @@ class ProblemCleaningServiceTest {
   }
 
   private Problem cleanOne(Problem problem) {
-    when(contentService.cleanContent(RAW)).thenReturn(CLEANED);
+    when(contentService.cleanContent(eq(RAW), any())).thenReturn(CLEANED);
     givenUncleaned(problem);
     service.cleanProblems();
     ArgumentCaptor<Problem> saved = ArgumentCaptor.forClass(Problem.class);

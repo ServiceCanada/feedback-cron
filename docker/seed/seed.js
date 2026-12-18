@@ -41,6 +41,13 @@ db.problem.insertMany([
     ...page,
     problemDetails: "My postal code K1A 0B1 and SIN 046 454 286 were rejected.",
   },
+  // Kept; French labels: "[NOM]", "[COURRIEL]" and "[TÉLÉPHONE]".
+  {
+    ...page,
+    language: "fr",
+    problemDetails:
+      "Je suis Sylvie Poirier, écrivez à sylvie@example.com ou appelez 613-555-0142.",
+  },
   // Kept as is: nothing personal in it.
   { ...page, problemDetails: "The link to the application form is broken." },
   // Deleted: duplicate of the row above.

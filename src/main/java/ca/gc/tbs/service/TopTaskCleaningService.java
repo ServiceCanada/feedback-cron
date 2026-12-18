@@ -75,10 +75,10 @@ public class TopTaskCleaningService {
         task.getTaskWhyNotComment(), task::setTaskWhyNotComment, "taskWhyNotComment");
 
     // Clean personal info from valid records
-    cleanTaskField(task.getThemeOther(), task::setThemeOther);
-    cleanTaskField(task.getTaskOther(), task::setTaskOther);
-    cleanTaskField(task.getTaskImproveComment(), task::setTaskImproveComment);
-    cleanTaskField(task.getTaskWhyNotComment(), task::setTaskWhyNotComment);
+    cleanTaskField(task.getThemeOther(), task::setThemeOther, task.getLanguage());
+    cleanTaskField(task.getTaskOther(), task::setTaskOther, task.getLanguage());
+    cleanTaskField(task.getTaskImproveComment(), task::setTaskImproveComment, task.getLanguage());
+    cleanTaskField(task.getTaskWhyNotComment(), task::setTaskWhyNotComment, task.getLanguage());
 
     task.setPersonalInfoProcessed("true");
     task.setProcessed("true");
@@ -86,9 +86,9 @@ public class TopTaskCleaningService {
     topTaskRepository.save(task);
   }
 
-  private void cleanTaskField(String fieldValue, Consumer<String> setter) {
+  private void cleanTaskField(String fieldValue, Consumer<String> setter, String language) {
     if (fieldValue != null) {
-      String cleaned = contentService.cleanContent(fieldValue);
+      String cleaned = contentService.cleanContent(fieldValue, language);
       setter.accept(cleaned);
     }
   }
