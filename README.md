@@ -17,7 +17,8 @@ Locally this shares one MongoDB with the feedback-viewer, like prod: both repos'
 the database and the other reuses it, so comments the job processes show up in the local viewer
 when you refresh its feedback page.
 
-The first run downloads Maven dependencies and can take a few minutes. Locally the job never calls
+The first run builds the job image, which downloads the GLiNER model, then downloads Maven
+dependencies. That can take a few minutes. Locally the job never calls
 Airtable or Google Sheets, and it refuses to start if the database isn't local, so nothing you do
 touches production.
 

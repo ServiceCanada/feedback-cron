@@ -35,13 +35,21 @@ public class TopTaskCleaningService {
     List<TopTaskSurvey> tasks = topTaskRepository.findByProcessed("false");
     logger.info("Number of TTS entries to clean: {}", tasks.size());
 
+    // One bad record must not hide the rest, but a run that leaves comments uncleaned
+    // has to fail so it is not treated as a success.
+    int failed = 0;
     for (TopTaskSurvey task : tasks) {
       try {
         processTask(task);
       } catch (Exception e) {
+        failed++;
         logger.error(
             "Could not process task: {} - DateTime: {}", task.getId(), task.getDateTime(), e);
       }
+    }
+    if (failed > 0) {
+      throw new IllegalStateException(
+          failed + " of " + tasks.size() + " top task surveys could not be cleaned");
     }
     logger.info("TTS cleaning complete");
   }

@@ -127,10 +127,17 @@
                 </exclusion>
             </exclusions>
         </dependency>
+        <!-- GLiNER4j person-name finder used by the viewer's ContentService; the classes jar above
+             excludes its dependencies. onnxruntime is provided in gliner4j-core, built against 1.27.0 -->
         <dependency>
-            <groupId>org.apache.opennlp</groupId>
-            <artifactId>opennlp-tools</artifactId>
-            <version>2.5.9</version>
+            <groupId>io.gravitee.ai.gliner4j</groupId>
+            <artifactId>gliner4j-core</artifactId>
+            <version>1.1.1</version>
+        </dependency>
+        <dependency>
+            <groupId>com.microsoft.onnxruntime</groupId>
+            <artifactId>onnxruntime</artifactId>
+            <version>1.27.0</version>
         </dependency>
         <!-- Google Sheets API Client -->
         <dependency>

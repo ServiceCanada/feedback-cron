@@ -21,6 +21,7 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.context.event.ApplicationEnvironmentPreparedEvent;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 import org.springframework.data.mongodb.datatables.DataTablesRepositoryFactoryBean;
 import org.springframework.data.mongodb.repository.config.EnableMongoRepositories;
@@ -46,6 +47,7 @@ import org.springframework.data.mongodb.repository.config.EnableMongoRepositorie
 @EnableMongoRepositories(
     basePackages = "ca.gc.tbs.repository",
     repositoryFactoryBeanClass = DataTablesRepositoryFactoryBean.class)
+@Import(NameCleaningConfig.class)
 public class Main implements CommandLineRunner {
   private static final Logger logger = LoggerFactory.getLogger(Main.class);
 
@@ -74,11 +76,6 @@ public class Main implements CommandLineRunner {
   }
 
   public static void main(String[] args) {
-    // Force JDK's built-in XML parser over standalone Xerces, which doesn't support
-    // the accessExternalDTD security property that OpenNLP sets on DocumentBuilderFactory.
-    System.setProperty(
-        "javax.xml.parsers.DocumentBuilderFactory",
-        "com.sun.org.apache.xerces.internal.jaxp.DocumentBuilderFactoryImpl");
     new SpringApplicationBuilder(Main.class)
         .web(WebApplicationType.NONE)
         // Runs before any bean is created: some read MongoDB as they start.
@@ -99,11 +96,27 @@ public class Main implements CommandLineRunner {
       logger.info("Local mode: Airtable and Google Sheets are off");
     }
 
+    // A cleaning failure must not stop the rest of the run: records that were cleaned
+    // still need to sync. The job fails once that work is done.
     logger.info("Cleaning TTS data (personal info + junk removal)");
-    topTaskCleaningService.cleanTopTaskSurveys();
+    IllegalStateException cleaningFailure = null;
+    try {
+      topTaskCleaningService.cleanTopTaskSurveys();
+    } catch (IllegalStateException e) {
+      cleaningFailure = e;
+    }
 
     logger.info("Cleaning Problem data (personal info removal)");
-    problemCleaningService.cleanProblems();
+    try {
+      problemCleaningService.cleanProblems();
+    } catch (IllegalStateException e) {
+      if (cleaningFailure == null) {
+        cleaningFailure = e;
+      } else {
+        e.addSuppressed(cleaningFailure);
+        cleaningFailure = e;
+      }
+    }
 
     if (integrationsEnabled) {
       logger.info("Importing spreadsheets");
@@ -116,6 +129,9 @@ public class Main implements CommandLineRunner {
     logger.info("Mark as processed");
     // Local runs never sync to Airtable, so rows can't wait on that to be marked done.
     airtableSyncService.completeProcessing(integrationsEnabled);
+    if (cleaningFailure != null) {
+      throw cleaningFailure;
+    }
   }
 
   static void checkLocalMode(Environment env) {
