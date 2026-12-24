@@ -110,10 +110,47 @@ public class ProblemCleaningService {
           Map.entry("women-gender-equality", "WAGE"),
           Map.entry("femmes-egalite-genres", "WAGE"));
 
+  // Theme pages live under /en/services/ and /fr/services/, so the department is the next segment.
+  // The acronym is the Canada.ca lead for that theme. Life events and Indigenous peoples have no
+  // single lead, so those paths stay blank.
+  private static final Map<String, String> DEPARTMENT_BY_THEME =
+      Map.ofEntries(
+          Map.entry("benefits", "ESDC"),
+          Map.entry("prestations", "ESDC"),
+          Map.entry("business", "ISED"),
+          Map.entry("entreprises", "ISED"),
+          Map.entry("culture", "PCH"),
+          Map.entry("defence", "DND"),
+          Map.entry("defense", "DND"),
+          Map.entry("environment", "ECCC"),
+          Map.entry("environnement", "ECCC"),
+          Map.entry("finance", "ISED"),
+          Map.entry("health", "HC"),
+          Map.entry("sante", "HC"),
+          Map.entry("immigration-citizenship", "IRCC"),
+          Map.entry("immigration-citoyennete", "IRCC"),
+          Map.entry("jobs", "ESDC"),
+          Map.entry("emplois", "ESDC"),
+          Map.entry("policing", "PS"),
+          Map.entry("police", "PS"),
+          Map.entry("science", "ISED"),
+          Map.entry("taxes", "CRA"),
+          Map.entry("impots", "CRA"),
+          Map.entry("transport", "TC"),
+          Map.entry("travel", "GAC"),
+          Map.entry("voyage", "GAC"),
+          Map.entry("world", "GAC"),
+          Map.entry("monde", "GAC"),
+          Map.entry("veterans-military", "VAC"),
+          Map.entry("veterans-militaire", "VAC"),
+          Map.entry("youth", "ESDC"),
+          Map.entry("jeunesse", "ESDC"));
+
   // Department acronym by hostname
   private static final Map<String, String> DEPARTMENT_BY_HOST =
       Map.ofEntries(
           Map.entry("agriculture.canada.ca", "AAFC"),
+          Map.entry("budget.canada.ca", "FIN"),
           Map.entry("inspection.canada.ca", "CFIA"),
           Map.entry("international.canada.ca", "GAC"),
           Map.entry("ircc.canada.ca", "IRCC"),
@@ -257,14 +294,17 @@ public class ProblemCleaningService {
 
     String language = null;
     String slug = null;
+    String theme = null;
     for (String segment : path.split("/")) {
       if (segment.isEmpty()) {
         continue;
       }
       if (language == null) {
         language = segment.toLowerCase(Locale.ROOT);
-      } else {
+      } else if (slug == null) {
         slug = segment.toLowerCase(Locale.ROOT);
+      } else {
+        theme = segment.toLowerCase(Locale.ROOT);
         break;
       }
     }
@@ -272,10 +312,19 @@ public class ProblemCleaningService {
       return null;
     }
     // Drop a trailing .html before matching
-    if (slug.endsWith(".html")) {
-      slug = slug.substring(0, slug.length() - ".html".length());
+    slug = stripHtml(slug);
+    // /en/services/benefits/... names the theme, not the department
+    if ("services".equals(slug)) {
+      return theme == null ? null : DEPARTMENT_BY_THEME.get(stripHtml(theme));
     }
     return DEPARTMENT_BY_SLUG.get(slug);
+  }
+
+  private static String stripHtml(String segment) {
+    if (segment.endsWith(".html")) {
+      return segment.substring(0, segment.length() - ".html".length());
+    }
+    return segment;
   }
 
   private boolean isJunkComment(Problem problem) {
