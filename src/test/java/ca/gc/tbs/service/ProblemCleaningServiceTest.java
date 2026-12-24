@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -206,6 +205,8 @@ class ProblemCleaningServiceTest {
       {"https://www.nrc.canada.ca/en", "NRC"},
       {"https://natural-resources.canada.ca/", "NRCAN"},
       {"https://nserc-crsng.canada.ca/en", "NSERC"},
+      {"https://budget.canada.ca/2026/report-rapport/toc-tdm-en.html", "FIN"},
+      {"https://www.budget.canada.ca/2026/report-rapport/toc-tdm-fr.html", "FIN"},
     };
     List<Problem> problems = new ArrayList<>();
     int id = 1;
@@ -236,7 +237,6 @@ class ProblemCleaningServiceTest {
       "https://justice.canada.ca/",
       "https://health.canada.ca/",
       "https://fin.canada.ca/",
-      "https://budget.canada.ca/",
       "https://open.canada.ca/en",
       "https://canadabuys.canada.ca/en",
     };
@@ -302,29 +302,107 @@ class ProblemCleaningServiceTest {
   }
 
   @Test
-  void servicesAndHomepageUrlsStayBlank() {
-    Problem services = problem("1");
-    String servicesUrl =
-        "https://www.canada.ca/en/services/immigration-refugees-citizenship/revenue-agency.html";
-    services.setUrl(servicesUrl);
-    Problem home = problem("2");
-    home.setProblemDetails("The homepage has no department");
-    String homeUrl = "https://www.canada.ca/EN/";
-    home.setUrl(homeUrl);
+  void existingInstitutionOnThemeUrlIsLeftUnchanged() {
+    Problem problem = problem("1");
+    problem.setInstitution("HC");
+    problem.setUrl("https://www.canada.ca/en/services/benefits/dental/dental-care-plan/apply.html");
+
+    assertThat(cleanOne(problem).getInstitution()).isEqualTo("HC");
+  }
+
+  @Test
+  void unmappedServicesAndHomepageUrlsStayBlank() {
     when(contentService.cleanContent(anyString()))
         .thenAnswer(invocation -> invocation.getArgument(0));
-    givenUncleaned(services, home);
+    String[] urls = {
+      "https://www.canada.ca/en/services.html",
+      "https://www.canada.ca/fr/services.html",
+      "https://www.canada.ca/en/services/life-events.html",
+      "https://www.canada.ca/fr/services/evenements-vie.html",
+      "https://www.canada.ca/en/services/indigenous-peoples.html",
+      "https://www.canada.ca/fr/services/autochtones.html",
+      "https://www.canada.ca/EN/",
+    };
+    List<Problem> problems = new ArrayList<>();
+    int id = 1;
+    for (String url : urls) {
+      Problem problem = problem(Integer.toString(id++));
+      problem.setProblemDetails("Comment on " + url);
+      problem.setUrl(url);
+      problems.add(problem);
+    }
+    givenUncleaned(problems.toArray(Problem[]::new));
 
     service.cleanProblems();
 
-    ArgumentCaptor<Problem> saved = ArgumentCaptor.forClass(Problem.class);
-    verify(problemRepository, times(2)).save(saved.capture());
-    assertThat(saved.getAllValues()).extracting(Problem::getInstitution).containsOnlyNulls();
-    assertThat(saved.getAllValues())
-        .extracting(Problem::getPersonalInfoProcessed)
-        .containsOnly("true");
-    assertThat(services.getUrl()).isEqualTo(servicesUrl);
-    assertThat(home.getUrl()).isEqualTo(homeUrl);
+    assertThat(problems).extracting(Problem::getInstitution).containsOnlyNulls();
+    assertThat(problems).extracting(Problem::getUrl).containsExactly(urls);
+    assertThat(problems).extracting(Problem::getPersonalInfoProcessed).containsOnly("true");
+  }
+
+  @Test
+  void blankInstitutionOnServicesThemeUrlBecomesThatDepartment() {
+    when(contentService.cleanContent(anyString()))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+    String[][] pages = {
+      {"https://www.canada.ca/en/services/benefits/dental/dental-care-plan/apply.html", "ESDC"},
+      {"https://www.canada.ca/en/services/benefits/finder/tool.html", "ESDC"},
+      {
+        "https://www.canada.ca/fr/services/prestations/dentaire/regime-soins-dentaires/admissibilite.html",
+        "ESDC"
+      },
+      {"https://www.canada.ca/en/services/benefits.html", "ESDC"},
+      {"https://www.canada.ca/fr/services/prestations.html", "ESDC"},
+      {"https://www.canada.ca/en/services/jobs.html", "ESDC"},
+      {"https://www.canada.ca/fr/services/emplois.html", "ESDC"},
+      {"https://www.canada.ca/en/services/taxes/income-tax.html", "CRA"},
+      {"https://www.canada.ca/fr/services/impots.html", "CRA"},
+      {"https://www.canada.ca/en/services/immigration-citizenship.html", "IRCC"},
+      {"https://www.canada.ca/fr/services/immigration-citoyennete.html", "IRCC"},
+      {"https://www.canada.ca/en/services/health.html", "HC"},
+      {"https://www.canada.ca/fr/services/sante.html", "HC"},
+      {"https://www.canada.ca/en/services/business.html", "ISED"},
+      {"https://www.canada.ca/fr/services/entreprises.html", "ISED"},
+      {"https://www.canada.ca/en/services/culture.html", "PCH"},
+      {"https://www.canada.ca/fr/services/culture.html", "PCH"},
+      {"https://www.canada.ca/en/services/defence.html", "DND"},
+      {"https://www.canada.ca/fr/services/defense.html", "DND"},
+      {"https://www.canada.ca/en/services/environment.html", "ECCC"},
+      {"https://www.canada.ca/fr/services/environnement.html", "ECCC"},
+      {"https://www.canada.ca/en/services/finance.html", "ISED"},
+      {"https://www.canada.ca/fr/services/finance.html", "ISED"},
+      {"https://www.canada.ca/en/services/policing.html", "PS"},
+      {"https://www.canada.ca/fr/services/police.html", "PS"},
+      {"https://www.canada.ca/en/services/science.html", "ISED"},
+      {"https://www.canada.ca/fr/services/science.html", "ISED"},
+      {"https://www.canada.ca/en/services/transport.html", "TC"},
+      {"https://www.canada.ca/fr/services/transport.html", "TC"},
+      {"https://www.canada.ca/en/services/travel.html", "GAC"},
+      {"https://www.canada.ca/fr/services/voyage.html", "GAC"},
+      {"https://www.canada.ca/en/services/world.html", "GAC"},
+      {"https://www.canada.ca/fr/services/monde.html", "GAC"},
+      {"https://www.canada.ca/en/services/veterans-military.html", "VAC"},
+      {"https://www.canada.ca/fr/services/veterans-militaire.html", "VAC"},
+      {"https://www.canada.ca/en/services/youth.html", "ESDC"},
+      {"https://www.canada.ca/fr/services/jeunesse.html", "ESDC"},
+    };
+    List<Problem> problems = new ArrayList<>();
+    int id = 1;
+    for (String[] page : pages) {
+      Problem problem = problem(Integer.toString(id++));
+      problem.setProblemDetails("Comment on " + page[0]);
+      problem.setUrl(page[0]);
+      problems.add(problem);
+    }
+    givenUncleaned(problems.toArray(Problem[]::new));
+
+    service.cleanProblems();
+
+    for (int i = 0; i < pages.length; i++) {
+      assertThat(problems.get(i).getInstitution()).as(pages[i][0]).isEqualTo(pages[i][1]);
+      assertThat(problems.get(i).getUrl()).isEqualTo(pages[i][0]);
+    }
+    assertThat(problems).extracting(Problem::getPersonalInfoProcessed).containsOnly("true");
   }
 
   @Test
@@ -494,7 +572,7 @@ class ProblemCleaningServiceTest {
     Problem p = new Problem();
     p.setId(id);
     p.setProblemDetails(RAW);
-    p.setUrl("https://www.canada.ca/en/services/benefits.html");
+    p.setUrl("https://www.canada.ca/en/");
     return p;
   }
 }
